@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>反應力挑戰：打地鼠 / 顏色陷阱</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --bad: #ef4444;
+      --warn: #facc15;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 20px 14px 40px;
+      user-select: none;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 820px;
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .app { grid-template-columns: 1fr; }
+    }
+
+    .header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+    }
+
+    .header h1 {
+      font-size: 1.35rem;
+      letter-spacing: 0.5px;
+    }
+
+    .status-badge {
+      font-size: 0.8rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #334155;
+      color: #cbd5e1;
+    }
+    .status-badge.ok { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .status-badge.warn { background: rgba(250, 204, 21, 0.18); color: #fde047; }
+    .status-badge.err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    /* 模式切換頁籤 */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 0.96rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    /* 玩家暱稱輸入列 */
+    .player-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .player-bar label {
+      font-size: 0.88rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .player-bar input {
+      flex: 1;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .player-bar input:focus { border-color: var(--accent); }
+
+    /* 數據儀表列 */
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .stat {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .stat .label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .stat .val {
+      font-size: 1.08rem;
+      font-weight: bold;
+    }
+    .val-score { color: var(--warn); }
+    .val-time { color: var(--accent); }
+    .val-speed { color: #a78bfa; }
+
+    /* 遊戲舞台與遮罩 */
+    .arena-wrap {
+      position: relative;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .hidden { display: none !important; }
+
+    /* 打地鼠 3x3 */
+    .mole-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      max-width: 340px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .hole {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: radial-gradient(circle at 50% 62%, #1e293b 0%, #0f172a 72%);
+      border: 2px solid #334155;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .hole:active { transform: scale(0.96); }
+
+    .mole-item {
+      font-size: 2.7rem;
+      line-height: 1;
+      transform: translateY(80%) scale(0.5);
+      opacity: 0;
+      transition: transform 0.08s ease-out, opacity 0.08s ease-out;
+      pointer-events: none;
+    }
+    .hole.active .mole-item {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    .hole.active.target { border-color: rgba(34, 197, 94, 0.7); }
+    .hole.active.bomb { border-color: rgba(239, 68, 68, 0.75); }
+
+    .pop-fx {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 1.05rem;
+      pointer-events: none;
+      animation: popUp 0.35s ease-out forwards;
+    }
+    .pop-fx.good { color: #4ade80; }
+    .pop-fx.bad { color: #f87171; }
+
+    @keyframes popUp {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-28px) scale(1.1); }
+    }
+
+    /* 顏色陷阱 Stroop */
+    .stroop-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .stroop-tip {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .stroop-tip strong { color: var(--text); }
+
+    .q-timer-track {
+      width: 100%;
+      max-width: 340px;
+      height: 10px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .q-timer-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ef4444, #facc15, #22c55e);
+      transform-origin: left center;
+    }
+
+    .stroop-word-card {
+      width: 100%;
+      max-width: 340px;
+      height: 150px;
+      border-radius: 14px;
+      background: #0f172a;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .stroop-word-card.shake {
+      animation: shake 0.2s ease-in-out;
+      border-color: var(--bad);
+    }
+    .stroop-word-card.flash-good {
+      border-color: var(--good);
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      75% { transform: translateX(8px); }
+    }
+
+    #stroopWord {
+      font-size: 4.8rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      line-height: 1;
+    }
+
+    .stroop-feedback {
+      position: absolute;
+      bottom: 8px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      height: 18px;
+    }
+
+    .stroop-choices {
+      width: 100%;
+      max-width: 340px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .choice-btn {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 10px;
+      padding: 13px 10px;
+      font-size: 1.08rem;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      touch-action: manipulation;
+      transition: background 0.1s, transform 0.08s;
+    }
+    .choice-btn:hover { background: #334155; }
+    .choice-btn:active { transform: scale(0.96); }
+    .keycap {
+      font-size: 0.72rem;
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 1px 6px;
+    }
+
+    /* 覆蓋層 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 10px;
+      z-index: 10;
+    }
+    .overlay h2 { font-size: 1.5rem; }
+    .overlay p {
+      font-size: 0.92rem;
+      color: #cbd5e1;
+      line-height: 1.55;
+      max-width: 360px;
+    }
+    .result-grid {
+      display: flex;
+      gap: 14px;
+      margin: 6px 0;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .result-chip {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.88rem;
+    }
+    .submit-msg {
+      font-size: 0.85rem;
+      min-height: 20px;
+      color: var(--accent);
+    }
+    .submit-msg.err { color: #fca5a5; }
+    .submit-msg.ok { color: #86efac; }
+
+    .primary-btn {
+      margin-top: 6px;
+      background: var(--good);
+      color: #052e16;
+      border: none;
+      padding: 11px 30px;
+      font-size: 1.02rem;
+      font-weight: 800;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: filter 0.15s;
+    }
+    .primary-btn:hover { filter: brightness(1.08); }
+
+    /* 排行榜區塊 */
+    .board-card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .board-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .board-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .board-item {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+    }
+    .rank {
+      font-weight: bold;
+      text-align: center;
+      color: var(--muted);
+    }
+    .rank.top1 { color: #facc15; }
+    .rank.top2 { color: #e2e8f0; }
+    .rank.top3 { color: #fb923c; }
+    .player-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .player-score {
+      font-weight: bold;
+      color: var(--warn);
+    }
+    .board-empty {
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--muted);
+      padding: 20px 8px;
+      background: var(--panel-2);
+      border-radius: 8px;
+      border: 1px dashed var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>⚡ 反應力挑戰：打地鼠 / 顏色陷阱</h1>
+      <span id="connBadge" class="status-badge warn">檢查 GAS 連線中...</span>
+    </div>
+
+    <!-- 左側主遊戲區 -->
+    <div class="card">
+      <div class="tabs">
+        <button id="tabWhack" class="tab-btn active" type="button">🔨 打地鼠 (3×3)</button>
+        <button id="tabStroop" class="tab-btn" type="button">🎨 顏色陷阱 (Stroop)</button>
+      </div>
+
+      <div class="player-bar">
+        <label for="playerNameInput">玩家暱稱</label>
+        <input id="playerNameInput" type="text" maxlength="12" placeholder="輸入暱稱（最多 12 字）">
+      </div>
+
+      <div class="hud">
+        <div class="stat">
+          <div class="label">分數</div>
+          <div id="scoreText" class="val val-score">0</div>
+        </div>
+        <div class="stat">
+          <div class="label">剩餘時間</div>
+          <div id="timeText" class="val val-time">30.0s</div>
+        </div>
+        <div class="stat">
+          <div class="label">生命</div>
+          <div id="livesText" class="val">❤️❤️❤️</div>
+        </div>
+        <div class="stat">
+          <div class="label" id="speedLabel">難度</div>
+          <div id="speedText" class="val val-speed">LV.1</div>
+        </div>
+      </div>
+
+      <div class="arena-wrap">
+        <!-- 打地鼠 3x3 舞台 -->
+        <div id="whackArena">
+          <div id="moleGrid" class="mole-grid"></div>
+        </div>
+
+        <!-- 顏色陷阱舞台 -->
+        <div id="stroopArena" class="stroop-box hidden">
+          <div class="stroop-tip">選出<strong>「字體顏色」</strong>，不是字義！（鍵盤 1–4 也可作答）</div>
+          <div class="q-timer-track">
+            <div id="qTimerFill" class="q-timer-fill"></div>
+          </div>
+          <div id="stroopCard" class="stroop-word-card">
+            <div id="stroopWord">紅</div>
+            <div id="stroopFeedback" class="stroop-feedback"></div>
+          </div>
+          <div id="stroopChoices" class="stroop-choices"></div>
+        </div>
+
+        <!-- 開始 / 結算覆蓋層 -->
+        <div id="overlay" class="overlay">
+          <h2 id="overlayTitle">🔨 打地鼠挑戰</h2>
+          <p id="overlayDesc">30 秒內點擊冒出的地鼠（+10 分），避開炸彈（-10 分並扣 1 條命）。隨著時間推移速度會越來越快！</p>
+          <div id="resultGrid" class="result-grid hidden"></div>
+          <div id="submitMsg" class="submit-msg"></div>
+          <button id="startBtn" class="primary-btn" type="button">開始遊戲</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側排行榜 -->
+    <div class="card board-card">
+      <h2>
+        <span id="boardTitle">🏆 打地鼠 Top 10</span>
+      </h2>
+      <div class="board-sub">僅於載入頁面與遊戲結束時同步 GAS</div>
+      <ul id="boardList" class="board-list"></ul>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // ★ 請在此填入您部署後的 GAS 網頁應用程式網址 ★
+    // ==========================================
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbwA4IJmTy42h1QfAURDUNgOzDt4gzq7wnJ_LHLUshhM3YCWd-IP7efDw2ZqqKIMB8NE/exec";
+
+    // ==========================================
+    // 1. 全域常數與遊戲狀態
+    // ==========================================
+    const GAME_DURATION_MS = 30000;
+    const MAX_LIVES = 3;
+
+    const STROOP_COLORS = [
+      { key: 'red',    label: '紅', hex: '#ef4444', keyNum: '1' },
+      { key: 'blue',   label: '藍', hex: '#60a5fa', keyNum: '2' },
+      { key: 'green',  label: '綠', hex: '#22c55e', keyNum: '3' },
+      { key: 'yellow', label: '黃', hex: '#facc15', keyNum: '4' }
+    ];
+
+    let currentMode = 'whack'; // 'whack' | 'stroop'
+    let isPlaying = false;
+    let score = 0;
+    let hits = 0;
+    let mistakes = 0;
+    let lives = MAX_LIVES;
+    let gameStartTime = 0;
+    let rafId = null;
+
+    // 雙模式排行榜快取（單次 GET 同時取得，切換分頁零額外請求）
+    let leaderboards = { whack: [], stroop: [] };
+
+    // 打地鼠專屬狀態
+    const holeElements = [];
+    const holeStates = Array(9).fill(null);
+    const holeTokens = Array(9).fill(0);
+    let moleSpawnTimer = null;
+    const moleHideTimers = new Set();
+
+    // Stroop 專屬狀態
+    let currentInkKey = '';
+    let lastStroopPair = '';
+    let stroopQuestionStart = 0;
+    let stroopLimitMs = 1500;
+    let stroopLocked = false;
+    let stroopLockTimer = null;
+
+    // ==========================================
+    // 2. DOM 參照
+    // ==========================================
+    const connBadge = document.getElementById('connBadge');
+    const tabWhack = document.getElementById('tabWhack');
+    const tabStroop = document.getElementById('tabStroop');
+    const playerNameInput = document.getElementById('playerNameInput');
+
+    const scoreText = document.getElementById('scoreText');
+    const timeText = document.getElementById('timeText');
+    const livesText = document.getElementById('livesText');
+    const speedLabel = document.getElementById('speedLabel');
+    const speedText = document.getElementById('speedText');
+
+    const whackArena = document.getElementById('whackArena');
+    const moleGrid = document.getElementById('moleGrid');
+    const stroopArena = document.getElementById('stroopArena');
+    const qTimerFill = document.getElementById('qTimerFill');
+    const stroopCard = document.getElementById('stroopCard');
+    const stroopWord = document.getElementById('stroopWord');
+    const stroopFeedback = document.getElementById('stroopFeedback');
+    const stroopChoices = document.getElementById('stroopChoices');
+
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const resultGrid = document.getElementById('resultGrid');
+    const submitMsg = document.getElementById('submitMsg');
+    const startBtn = document.getElementById('startBtn');
+
+    const boardTitle = document.getElementById('boardTitle');
+    const boardList = document.getElementById('boardList');
+
+    // ==========================================
+    // 3. 初始化介面元件
+    // ==========================================
+    function buildWhackGrid() {
+      moleGrid.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const hole = document.createElement('div');
+        hole.className = 'hole';
+        const item = document.createElement('div');
+        item.className = 'mole-item';
+        hole.appendChild(item);
+
+        // 使用 pointerdown 達成滑鼠／觸控零延遲反應
+        hole.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          handleHoleHit(i);
+        });
+
+        moleGrid.appendChild(hole);
+        holeElements.push(hole);
+      }
+    }
+
+    function buildStroopButtons() {
+      stroopChoices.innerHTML = '';
+      STROOP_COLORS.forEach((c) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'choice-btn';
+        btn.dataset.key = c.key;
+
+        const keycap = document.createElement('span');
+        keycap.className = 'keycap';
+        keycap.textContent = c.keyNum;
+
+        const label = document.createElement('span');
+        label.textContent = c.label + '色';
+
+        btn.appendChild(keycap);
+        btn.appendChild(label);
+
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          handleStroopAnswer(c.key);
+        });
+
+        stroopChoices.appendChild(btn);
+      });
+    }
+
+    function loadSavedName() {
+      const saved = localStorage.getItem('reaction_player_name') || '';
+      playerNameInput.value = saved;
+      playerNameInput.addEventListener('input', () => {
+        localStorage.setItem('reaction_player_name', playerNameInput.value.trim().slice(0, 12));
+      });
+    }
+
+    // ==========================================
+    // 4. GAS 通訊（嚴格限制：載入 1 次 GET + 結算 1 次 POST）
+    // ==========================================
+    function setConnBadge(text, cls) {
+      connBadge.textContent = text;
+      connBadge.className = 'status-badge ' + cls;
+    }
+
+    async function fetchLeaderboardsOnLoad() {
+      if (!GAS_URL) {
+        setConnBadge('未填寫 GAS_URL（單機模式）', 'warn');
+        renderLeaderboard();
+        return;
+      }
+
+      try {
+        const res = await fetch(GAS_URL);
+        const data = await res.json();
+        if (data && data.leaderboard) {
+          leaderboards.whack = Array.isArray(data.leaderboard.whack) ? data.leaderboard.whack : [];
+          leaderboards.stroop = Array.isArray(data.leaderboard.stroop) ? data.leaderboard.stroop : [];
+          setConnBadge('已連線 GAS 排行榜', 'ok');
+          renderLeaderboard();
+        } else {
+          setConnBadge('GAS 回應格式異常', 'err');
+        }
+      } catch (err) {
+        console.error('讀取排行榜失敗:', err);
+        setConnBadge('GAS 連線失敗（單機模式）', 'err');
+      }
+    }
+
+    async function submitScoreOnGameOver(payload) {
+      if (!GAS_URL) {
+        submitMsg.textContent = '單機模式：填入 GAS_URL 後即可同步排行榜';
+        submitMsg.className = 'submit-msg';
+        return;
+      }
+
+      submitMsg.textContent = '成績驗證與上傳中...';
+      submitMsg.className = 'submit-msg';
+
+      try {
+        // 使用 text/plain 避開 CORS preflight
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data && data.leaderboard) {
+          leaderboards.whack = Array.isArray(data.leaderboard.whack) ? data.leaderboard.whack : leaderboards.whack;
+          leaderboards.stroop = Array.isArray(data.leaderboard.stroop) ? data.leaderboard.stroop : leaderboards.stroop;
+          renderLeaderboard();
+        }
+
+        if (data.accepted) {
+          submitMsg.textContent = data.message || '成績已登錄！';
+          submitMsg.className = 'submit-msg ok';
+        } else {
+          submitMsg.textContent = '⚠️ 未列入排行：' + (data.reason || '數值異常');
+          submitMsg.className = 'submit-msg err';
+        }
+      } catch (err) {
+        console.error('上傳成績失敗:', err);
+        submitMsg.textContent = '⚠️ 成績上傳失敗，請檢查網路或 GAS 部署權限';
+        submitMsg.className = 'submit-msg err';
+      }
+    }
+
+    // 以 textContent 安全渲染排行榜，避免 XSS
+    function renderLeaderboard() {
+      const list = leaderboards[currentMode] || [];
+      boardTitle.textContent = currentMode === 'whack' ? '🏆 打地鼠 Top 10' : '🏆 顏色陷阱 Top 10';
+      boardList.innerHTML = '';
+
+      if (list.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'board-empty';
+        empty.textContent = GAS_URL ? '目前尚無紀錄，快來搶頭香！' : '尚未連線 GAS 後端';
+        boardList.appendChild(empty);
+        return;
+      }
+
+      list.forEach((entry, idx) => {
+        const li = document.createElement('li');
+        li.className = 'board-item';
+
+        const rank = document.createElement('span');
+        rank.className = 'rank' + (idx < 3 ? ' top' + (idx + 1) : '');
+        rank.textContent = '#' + (idx + 1);
+
+        const name = document.createElement('span');
+        name.className = 'player-name';
+        name.textContent = entry.name || '匿名玩家';
+
+        const pts = document.createElement('span');
+        pts.className = 'player-score';
+        pts.textContent = (entry.score || 0) + ' 分';
+
+        li.appendChild(rank);
+        li.appendChild(name);
+        li.appendChild(pts);
+        boardList.appendChild(li);
+      });
+    }
+
+    // ==========================================
+    // 5. 模式切換與 HUD 控制
+    // ==========================================
+    function switchMode(mode) {
+      if (currentMode === mode && !isPlaying) return;
+      stopAllTimers();
+      isPlaying = false;
+      currentMode = mode;
+
+      tabWhack.classList.toggle('active', mode === 'whack');
+      tabStroop.classList.toggle('active', mode === 'stroop');
+      whackArena.classList.toggle('hidden', mode !== 'whack');
+      stroopArena.classList.toggle('hidden', mode !== 'stroop');
+
+      resetHudDisplay();
+      renderLeaderboard();
+      showStartOverlay();
+    }
+
+    function resetHudDisplay() {
+      scoreText.textContent = '0';
+      timeText.textContent = '30.0s';
+      livesText.textContent = '❤️'.repeat(MAX_LIVES);
+      if (currentMode === 'whack') {
+        speedLabel.textContent = '難度';
+        speedText.textContent = 'LV.1';
+      } else {
+        speedLabel.textContent = '單題限時';
+        speedText.textContent = '1.50s';
+      }
+    }
+
+    function updateHud() {
+      scoreText.textContent = score;
+      livesText.textContent = lives > 0 ? '❤️'.repeat(lives) : '💀';
+    }
+
+    function showStartOverlay() {
+      resultGrid.classList.add('hidden');
+      submitMsg.textContent = '';
+      if (currentMode === 'whack') {
+        overlayTitle.textContent = '🔨 打地鼠挑戰';
+        overlayDesc.textContent = '30 秒內點擊冒出的地鼠（+10 分），避開炸彈（-10 分並扣 1 命）。時間越後面速度越快，後段還會雙格齊發！';
+      } else {
+        overlayTitle.textContent = '🎨 顏色陷阱（Stroop Test）';
+        overlayDesc.textContent = '畫面上會出現文字與顏色衝突的題目，請在限時（初始 1.50 秒，隨進度縮短）內選出「字體顏色」，答錯或超時扣 10 分並扣 1 命。';
+      }
+      startBtn.textContent = '開始遊戲';
+      overlay.classList.remove('hidden');
+    }
+
+    function stopAllTimers() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (moleSpawnTimer !== null) {
+        clearTimeout(moleSpawnTimer);
+        moleSpawnTimer = null;
+      }
+      moleHideTimers.forEach((t) => clearTimeout(t));
+      moleHideTimers.clear();
+      for (let i = 0; i < 9; i++) {
+        clearHoleCell(i);
+      }
+      if (stroopLockTimer !== null) {
+        clearTimeout(stroopLockTimer);
+        stroopLockTimer = null;
+      }
+      stroopLocked = false;
+    }
+
+    // ==========================================
+    // 6. 遊戲主流程
+    // ==========================================
+    function startGame() {
+      stopAllTimers();
+      score = 0;
+      hits = 0;
+      mistakes = 0;
+      lives = MAX_LIVES;
+      lastStroopPair = '';
+      isPlaying = true;
+      gameStartTime = performance.now();
+
+      resetHudDisplay();
+      overlay.classList.add('hidden');
+
+      if (currentMode === 'whack') {
+        scheduleNextMoleSpawn();
+      } else {
+        nextStroopQuestion();
+      }
+
+      rafId = requestAnimationFrame(gameLoop);
+    }
+
+    function gameLoop(now) {
+      if (!isPlaying) return;
+
+      const elapsedMs = now - gameStartTime;
+      const remainingMs = Math.max(0, GAME_DURATION_MS - elapsedMs);
+      timeText.textContent = (remainingMs / 1000).toFixed(1) + 's';
+
+      // Stroop 單題倒數條與超時判定
+      if (currentMode === 'stroop' && !stroopLocked) {
+        const qElapsed = now - stroopQuestionStart;
+        const ratio = Math.max(0, 1 - qElapsed / stroopLimitMs);
+        qTimerFill.style.transform = `scaleX(${ratio})`;
+
+        if (qElapsed >= stroopLimitMs) {
+          handleStroopMiss('⏰ 超時！');
+        }
+      }
+
+      if (remainingMs <= 0) {
+        endGame(GAME_DURATION_MS / 1000);
+        return;
+      }
+
+      if (isPlaying) {
+        rafId = requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function endGame(forcedDurationSec) {
+      if (!isPlaying) return;
+      isPlaying = false;
+      const durationSec = forcedDurationSec !== undefined
+        ? forcedDurationSec
+        : Math.min(30, (performance.now() - gameStartTime) / 1000);
+
+      stopAllTimers();
+      timeText.textContent = Math.max(0, 30 - durationSec).toFixed(1) + 's';
+
+      // 顯示結算數據
+      overlayTitle.textContent = lives <= 0 ? '💥 生命耗盡！' : '⏱️ 時間到！';
+      overlayDesc.textContent = '';
+
+      resultGrid.innerHTML = '';
+      const stats = [
+        `分數：${score}`,
+        `命中：${hits} 次`,
+        `失誤：${mistakes} 次`,
+        `耗時：${durationSec.toFixed(1)}s`
+      ];
+      if (currentMode === 'stroop' && hits > 0) {
+        stats.push(`平均：${Math.round((durationSec * 1000) / hits)}ms/題`);
+      }
+      stats.forEach((txt) => {
+        const chip = document.createElement('div');
+        chip.className = 'result-chip';
+        chip.textContent = txt;
+        resultGrid.appendChild(chip);
+      });
+      resultGrid.classList.remove('hidden');
+
+      startBtn.textContent = '再玩一次';
+      overlay.classList.remove('hidden');
+
+      // 遊戲結束時單次 POST 提交至 GAS
+      const playerName = playerNameInput.value.trim().slice(0, 12) || '匿名玩家';
+      submitScoreOnGameOver({
+        mode: currentMode,
+        name: playerName,
+        score: score,
+        hits: hits,
+        mistakes: mistakes,
+        durationSec: Math.round(durationSec * 10) / 10
+      });
+    }
+
+    // ==========================================
+    // 7. 打地鼠邏輯（難度曲線 + 防連點）
+    // ==========================================
+    function scheduleNextMoleSpawn() {
+      if (!isPlaying || currentMode !== 'whack') return;
+
+      const elapsedMs = performance.now() - gameStartTime;
+      const progress = Math.min(1, elapsedMs / GAME_DURATION_MS);
+
+      // 難度曲線：時間越後面速度越快、炸彈比例微升
+      const spawnInterval = Math.round(900 - 450 * progress); // 900ms -> 450ms
+      const stayDuration = Math.round(1100 - 600 * progress); // 1100ms -> 500ms
+      const bombChance = 0.18 + 0.18 * progress;              // 18% -> 36%
+
+      const spawnCount = (progress >= 0.6 && Math.random() < 0.35) ? 2 : 1;
+      for (let i = 0; i < spawnCount; i++) {
+        spawnMoleItem(stayDuration, bombChance);
+      }
+
+      speedText.textContent = progress < 0.33 ? 'LV.1' : progress < 0.66 ? 'LV.2' : 'LV.3';
+      moleSpawnTimer = setTimeout(scheduleNextMoleSpawn, spawnInterval);
+    }
+
+    function spawnMoleItem(stayDuration, bombChance) {
+      const emptyIndices = [];
+      for (let i = 0; i < 9; i++) {
+        if (!holeStates[i]) emptyIndices.push(i);
+      }
+      if (emptyIndices.length === 0) return;
+
+      const idx = emptyIndices[Math.floor(Math.random() * emptyIndices.length)];
+      const type = Math.random() < bombChance ? 'bomb' : 'target';
+      const token = ++holeTokens[idx];
+
+      holeStates[idx] = { type: type, hit: false, token: token };
+
+      const hole = holeElements[idx];
+      const itemEl = hole.firstElementChild;
+      itemEl.textContent = type === 'bomb' ? '💣' : '🐹';
+      hole.classList.add('active', type);
+
+      const hideTimer = setTimeout(() => {
+        moleHideTimers.delete(hideTimer);
+        if (holeStates[idx] && holeStates[idx].token === token) {
+          clearHoleCell(idx);
+        }
+      }, stayDuration);
+      moleHideTimers.add(hideTimer);
+    }
+
+    function clearHoleCell(idx) {
+      holeStates[idx] = null;
+      const hole = holeElements[idx];
+      if (!hole) return;
+      hole.classList.remove('active', 'target', 'bomb');
+      hole.firstElementChild.textContent = '';
+    }
+
+    function showCellFeedback(idx, text, cls) {
+      const fx = document.createElement('span');
+      fx.className = 'pop-fx ' + cls;
+      fx.textContent = text;
+      holeElements[idx].appendChild(fx);
+      setTimeout(() => fx.remove(), 360);
+    }
+
+    function handleHoleHit(idx) {
+      if (!isPlaying || currentMode !== 'whack') return;
+      const state = holeStates[idx];
+      if (!state || state.hit) return;
+
+      state.hit = true;
+      const type = state.type;
+      clearHoleCell(idx);
+
+      if (type === 'target') {
+        score += 10;
+        hits += 1;
+        showCellFeedback(idx, '+10', 'good');
+      } else {
+        score = Math.max(0, score - 10);
+        mistakes += 1;
+        lives -= 1;
+        showCellFeedback(idx, '-10 💔', 'bad');
+      }
+
+      updateHud();
+      if (lives <= 0) {
+        endGame();
+      }
+    }
+
+    // ==========================================
+    // 8. 顏色陷阱（Stroop Test）邏輯
+    // ==========================================
+    function nextStroopQuestion() {
+      if (!isPlaying || currentMode !== 'stroop') return;
+
+      const elapsedMs = performance.now() - gameStartTime;
+      const progress = Math.min(1, elapsedMs / GAME_DURATION_MS);
+
+      // 難度曲線：初始 1.50 秒，隨遊戲進行逐步壓縮至 0.90 秒
+      stroopLimitMs = Math.round(1500 - 600 * progress);
+      speedText.textContent = (stroopLimitMs / 1000).toFixed(2) + 's';
+
+      // 產生字義與字體顏色必定衝突的題目，且不連續重複
+      let wordObj, inkObj, pairKey;
+      do {
+        wordObj = STROOP_COLORS[Math.floor(Math.random() * STROOP_COLORS.length)];
+        const others = STROOP_COLORS.filter((c) => c.key !== wordObj.key);
+        inkObj = others[Math.floor(Math.random() * others.length)];
+        pairKey = `${wordObj.key}_${inkObj.key}`;
+      } while (pairKey === lastStroopPair);
+
+      lastStroopPair = pairKey;
+      currentInkKey = inkObj.key;
+
+      stroopWord.textContent = wordObj.label;
+      stroopWord.style.color = inkObj.hex;
+      stroopFeedback.textContent = '';
+      qTimerFill.style.transform = 'scaleX(1)';
+      stroopQuestionStart = performance.now();
+    }
+
+    function handleStroopAnswer(selectedKey) {
+      if (!isPlaying || currentMode !== 'stroop' || stroopLocked) return;
+
+      if (selectedKey === currentInkKey) {
+        score += 10;
+        hits += 1;
+        updateHud();
+        stroopCard.classList.remove('shake');
+        stroopCard.classList.add('flash-good');
+        setTimeout(() => stroopCard.classList.remove('flash-good'), 100);
+        nextStroopQuestion();
+      } else {
+        const correctObj = STROOP_COLORS.find((c) => c.key === currentInkKey);
+        handleStroopMiss(`✗ 正解：${correctObj ? correctObj.label : ''}色`);
+      }
+    }
+
+    function handleStroopMiss(msg) {
+      if (!isPlaying || currentMode !== 'stroop' || stroopLocked) return;
+      stroopLocked = true;
+
+      score = Math.max(0, score - 10);
+      mistakes += 1;
+      lives -= 1;
+      updateHud();
+
+      stroopFeedback.textContent = msg;
+      stroopFeedback.style.color = '#f87171';
+      stroopCard.classList.add('shake');
+
+      if (lives <= 0) {
+        setTimeout(() => stroopCard.classList.remove('shake'), 200);
+        endGame();
+        return;
+      }
+
+      stroopLockTimer = setTimeout(() => {
+        stroopLockTimer = null;
+        stroopCard.classList.remove('shake');
+        stroopLocked = false;
+        nextStroopQuestion();
+      }, 240);
+    }
+
+    // 鍵盤快速鍵：1=紅, 2=藍, 3=綠, 4=黃
+    window.addEventListener('keydown', (e) => {
+      if (!isPlaying || currentMode !== 'stroop') return;
+      const found = STROOP_COLORS.find((c) => c.keyNum === e.key);
+      if (found) {
+        handleStroopAnswer(found.key);
+      }
+    });
+
+    // ==========================================
+    // 9. 綁定事件與啟動
+    // ==========================================
+    tabWhack.addEventListener('click', () => switchMode('whack'));
+    tabStroop.addEventListener('click', () => switchMode('stroop'));
+    startBtn.addEventListener('click', startGame);
+
+    buildWhackGrid();
+    buildStroopButtons();
+    loadSavedName();
+    resetHudDisplay();
+    renderLeaderboard();
+    fetchLeaderboardsOnLoad();
+  </script>
+</body>
+</html>
